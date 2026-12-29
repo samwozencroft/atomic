@@ -46,16 +46,22 @@
   "license": "ISC",
   "description": "A lightweight, modern text editor built on Electron and Node 24.",
   "devDependencies": {
-    "electron": "^44.4.5",
-    "electron-builder": "^26.15.3",
-    "node-abi": "^4.35.0"
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "node-abi": "^4.45.0"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
-    "electron-updater": "^6.8.9",
-    "jsdom": "^30.0.1",
-    "monaco-editor": "^0.57.0",
+    "electron-updater": "^6.8.11",
+    "jsdom": "^31.3.0",
+    "monaco-editor": "^0.58.0",
     "node-pty": "^1.1.0"
+  },
+  "overrides": {
+    "dompurify": "^3.5.2",
+    "minimatch": "^11.0.30",
+    "semver": "^7.8.6",
+    "tar": "^8.2.3"
   }
 }

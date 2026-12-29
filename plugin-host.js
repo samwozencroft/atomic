@@ -1,6 +1,7 @@
 (() => {
   let hostToken = null;
   let pluginId = null;
+  let initialized = false;
   const callbacks = new Map();
   const pendingRequests = new Map();
   let requestCounter = 0;
@@ -15,10 +16,13 @@
   }
 
   window.addEventListener('message', async (event) => {
+    if (event.source !== window.parent) return;
     const msg = event.data;
     if (!msg || msg.channel !== 'atomic-plugin-host') return;
 
     if (msg.type === 'init') {
+      if (initialized) return;
+      initialized = true;
       hostToken = msg.token;
       pluginId = msg.manifest?.id;
       try {

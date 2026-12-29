@@ -12,6 +12,16 @@ const execFileAsync = util.promisify(execFile);
 
 const approvedPathsBySender = new Map();
 const expectedRendererPath = path.resolve(__dirname, 'index.html');
+const expectedPluginHostPath = path.resolve(__dirname, 'plugin-host.html');
+
+function isSafeGitRef(name) {
+  return typeof name === 'string'
+    && name.length > 0
+    && name.length <= 255
+    && !name.startsWith('-')
+    && !/[\s\0~^:?*\[\\]/.test(name)
+    && !name.includes('..');
+}
 
 function isPathWithin(rootPath, targetPath) {
   const relative = path.relative(rootPath, targetPath);
@@ -230,6 +240,13 @@ function createWindow(initialState = null, approvedInitialFile = null) {
   win.webContents.on('will-navigate', (event, navigationUrl) => {
     try {
       if (path.resolve(fileURLToPath(navigationUrl)) === expectedRendererPath) return;
+    } catch (error) {}
+    event.preventDefault();
+  });
+  win.webContents.on('will-frame-navigate', (event) => {
+    try {
+      const target = path.resolve(fileURLToPath(event.url));
+      if (target === expectedRendererPath || target === expectedPluginHostPath) return;
     } catch (error) {}
     event.preventDefault();
   });
@@ -495,6 +512,7 @@ handleTrusted('app:resetCustomTheme', async () => {
 
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   createWindow();
 
   nativeTheme.on('updated', () => {
@@ -807,7 +825,7 @@ handleTrusted('git:getSyncStatus', async (event, dirPath) => {
 
 handleTrusted('git:stageFile', async (event, { dirPath, filePath }) => {
   try {
-    await execFileAsync('git', ['add', filePath], { cwd: dirPath });
+    await execFileAsync('git', ['add', '--', filePath], { cwd: dirPath });
     return true;
   } catch (err) {
     return false;
@@ -816,7 +834,7 @@ handleTrusted('git:stageFile', async (event, { dirPath, filePath }) => {
 
 handleTrusted('git:unstageFile', async (event, { dirPath, filePath }) => {
   try {
-    await execFileAsync('git', ['reset', 'HEAD', filePath], { cwd: dirPath });
+    await execFileAsync('git', ['reset', 'HEAD', '--', filePath], { cwd: dirPath });
     return true;
   } catch (err) {
     return false;
@@ -834,7 +852,7 @@ handleTrusted('git:commit', async (event, { dirPath, message, files }) => {
     // Stage only the selected files
     if (files && files.length > 0) {
       for (const file of files) {
-        await execFileAsync('git', ['add', file], { cwd: dirPath });
+        await execFileAsync('git', ['add', '--', file], { cwd: dirPath });
       }
     } else {
       // Fallback: stage nothing if empty array passed
@@ -865,7 +883,7 @@ handleTrusted('git:getBranches', async (event, dirPath) => {
 });
 
 handleTrusted('git:checkoutBranch', async (event, { dirPath, branchName }) => {
-  if (!dirPath || !branchName) return { success: false, error: 'Missing parameter' };
+  if (!dirPath || !isSafeGitRef(branchName)) return { success: false, error: 'Invalid branch name' };
   try {
     const { stdout } = await execFileAsync('git', ['checkout', branchName], { cwd: dirPath });
     return { success: true, stdout };
@@ -875,7 +893,7 @@ handleTrusted('git:checkoutBranch', async (event, { dirPath, branchName }) => {
 });
 
 handleTrusted('git:createBranch', async (event, { dirPath, branchName }) => {
-  if (!dirPath || !branchName) return { success: false, error: 'Missing parameter' };
+  if (!dirPath || !isSafeGitRef(branchName)) return { success: false, error: 'Invalid branch name' };
   try {
     const { stdout } = await execFileAsync('git', ['checkout', '-b', branchName], { cwd: dirPath });
     return { success: true, stdout };
@@ -917,7 +935,7 @@ handleTrusted('git:fetch', async (event, dirPath) => {
 handleTrusted('git:stash', async (event, { dirPath, message }) => {
   if (!dirPath) return { success: false, error: 'No workspace opened' };
   try {
-    const args = message ? ['stash', 'save', message] : ['stash'];
+    const args = message ? ['stash', 'push', '-m', String(message)] : ['stash'];
     const { stdout } = await execFileAsync('git', args, { cwd: dirPath });
     return { success: true, stdout };
   } catch (err) {
@@ -936,7 +954,7 @@ handleTrusted('git:stashPop', async (event, dirPath) => {
 });
 
 handleTrusted('git:merge', async (event, { dirPath, branchName }) => {
-  if (!dirPath || !branchName) return { success: false, error: 'Missing parameter' };
+  if (!dirPath || !isSafeGitRef(branchName)) return { success: false, error: 'Invalid branch name' };
   try {
     const { stdout } = await execFileAsync('git', ['merge', branchName], { cwd: dirPath });
     return { success: true, stdout };
@@ -998,7 +1016,7 @@ handleTrusted('git:getFileDiff', async (event, { dirPath, filePath, staged }) =>
 handleTrusted('git:stagePath', async (event, { dirPath, filePath }) => {
   if (!dirPath || !filePath) return { success: false, error: 'Missing parameters' };
   try {
-    await execFileAsync('git', ['add', filePath], { cwd: dirPath });
+    await execFileAsync('git', ['add', '--', filePath], { cwd: dirPath });
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1018,7 +1036,7 @@ handleTrusted('git:unstagePath', async (event, { dirPath, filePath }) => {
 handleTrusted('git:getBlame', async (event, { dirPath, filePath }) => {
   if (!dirPath || !filePath) return { success: false, error: 'Missing parameters' };
   try {
-    const { stdout } = await execFileAsync('git', ['blame', '--porcelain', filePath], { cwd: dirPath });
+    const { stdout } = await execFileAsync('git', ['blame', '--porcelain', '--', filePath], { cwd: dirPath });
     return { success: true, blame: stdout };
   } catch (err) {
     return { success: false, error: err.message };
@@ -1041,7 +1059,7 @@ handleTrusted('git:resolveConflict', async (event, { dirPath, filePath, choice }
   try {
     const mode = choice === 'ours' ? '--ours' : '--theirs';
     await execFileAsync('git', ['checkout', mode, '--', filePath], { cwd: dirPath });
-    await execFileAsync('git', ['add', filePath], { cwd: dirPath });
+    await execFileAsync('git', ['add', '--', filePath], { cwd: dirPath });
     return { success: true };
   } catch (err) {
     return { success: false, error: err.message };

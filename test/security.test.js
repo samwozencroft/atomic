@@ -45,6 +45,8 @@ test('marketplace code runs only in the isolated plugin host', () => {
   assert.doesNotMatch(runtimeFrame[1], /allow-same-origin|allow-popups/);
   assert.match(renderer, /event\.source !== frame\.contentWindow/);
   assert.match(renderer, /message\.token !== entry\.token/);
+  assert.match(host, /event\.source !== window\.parent/);
+  assert.match(host, /if \(initialized\) return;/);
   assert.doesNotMatch(host, /electronAPI|\brequire\s*\(|\bprocess\./);
 });
 
@@ -53,6 +55,9 @@ test('main process enables sandboxing and validates IPC registration', () => {
   assert.match(main, /sandbox:\s*true/);
   assert.match(main, /setWindowOpenHandler/);
   assert.match(main, /will-navigate/);
+  assert.match(main, /will-frame-navigate/);
+  assert.match(main, /setPermissionCheckHandler/);
   assert.match(main, /function isTrustedIpcSender/);
+  assert.match(main, /function isSafeGitRef/);
   assert.doesNotMatch(main.replace(/ipcMain\.(?:handle|on)\(channel,/g, ''), /ipcMain\.(?:handle|on)\(/);
 });
